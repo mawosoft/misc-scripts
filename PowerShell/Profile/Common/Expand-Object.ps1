@@ -5,6 +5,9 @@
     Normalizes all objects in a collection to have identical sets of properties.
 .OUTPUTS
     Objects, each with the same set of properties.
+.EXAMPLE
+    $orders | Expand-Object -ExpandProperty Lines | Export-Csv lines.csv -NoTypeInformation
+    Includes columns that first appear on a line from a later order.
 .NOTES
     Passing a collection through Expand-Object ensures that cmdlets like Export-Csv or Out-GridView
     won't miss any properties that only appear on objects further down the pipeline.
@@ -22,6 +25,9 @@ function Expand-Object {
         # The objects to process. It is recommended to use the pipeline for passing objects.
         [Parameter(ValueFromPipeline)]
         [psobject]$InputObject,
+        # Expands a property as with Select-Object before normalizing the resulting objects.
+        [ValidateNotNullOrEmpty()]
+        [string]$ExpandProperty,
         # Prevents the conversion of dictionary-like objects (e.g. hashtable) into custom objects.
         [switch]$NoDictionary,
         # Prevents the flattening of nested collections.
@@ -57,7 +63,7 @@ function Expand-Object {
                     }
                 }
                 else {
-                    if ($this.IsExpanded -or $this.PropertyNames.Count -eq 0) {
+                    if ($this.IsExpanded -or $this.Items.Count -eq 0) {
                         foreach ($property in $object.psobject.Properties) {
                             $this.PropertyNames.Add($property.Name)
                         }
@@ -102,7 +108,14 @@ function Expand-Object {
         [Processor]$processor = [Processor]::new($NoDictionary, $NoFlatten)
     }
     process {
-        $processor.ProcessItems($InputObject)
+        if ($ExpandProperty) {
+            $InputObject | Select-Object -ExpandProperty $ExpandProperty | ForEach-Object {
+                $processor.ProcessItems($_)
+            }
+        }
+        else {
+            $processor.ProcessItems($InputObject)
+        }
     }
     end {
         $PSCmdlet.WriteObject($processor.GetItems(), $true)
